@@ -68,7 +68,7 @@ export default function CounterDisplayPage({ adminId: propAdminId }) {
     }
   }, [propAdminId, currentUser]);
   
-  const [contentType, setContentType] = useState('video'); // 'video' or 'images'
+  const [contentType, setContentType] = useState('video'); // 'video', 'images', or 'both'
   const [uploadedVideo, setUploadedVideo] = useState(null);
   const [videoUrl, setVideoUrl] = useState('');
   const [leftLogo, setLeftLogo] = useState(null);
@@ -668,7 +668,7 @@ export default function CounterDisplayPage({ adminId: propAdminId }) {
       return;
     }
     
-    if (contentType === 'video' && !videoUrl && !uploadedVideo) {
+    if ((contentType === 'video' || contentType === 'both') && !videoUrl && !uploadedVideo) {
       toast.error('Please upload a video first', {
         position: "top-right",
         autoClose: 8000,
@@ -682,7 +682,7 @@ export default function CounterDisplayPage({ adminId: propAdminId }) {
       return;
     }
     
-    if (contentType === 'images' && selectedImages.length === 0) {
+    if ((contentType === 'images' || contentType === 'both') && selectedImages.length === 0) {
       toast.error('Please select at least one image for the slider', {
         position: "top-right",
         autoClose: 8000,
@@ -1302,13 +1302,44 @@ export default function CounterDisplayPage({ adminId: propAdminId }) {
               </span>
             )}
           </label>
+
+          <label className="flex items-center gap-2 sm:gap-3 cursor-pointer group p-3 sm:p-0 bg-white sm:bg-transparent rounded-lg sm:rounded-none border sm:border-0 border-gray-200">
+            <input
+              type="radio"
+              name="contentType"
+              value="both"
+              checked={contentType === 'both'}
+              onChange={(e) => handleContentTypeChange(e.target.value)}
+              className="w-5 h-5 sm:w-6 sm:h-6 text-green-600 focus:ring-2 focus:ring-green-500 cursor-pointer flex-shrink-0"
+            />
+            <span className={`text-base sm:text-lg font-semibold transition-all flex items-center gap-2 ${
+              contentType === 'both' 
+                ? 'text-green-700' 
+                : 'text-gray-600 group-hover:text-green-600'
+            }`}>
+              <svg className="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M4 6h8a2 2 0 012 2v8a2 2 0 01-2 2H4a2 2 0 01-2-2V8a2 2 0 012-2z" />
+              </svg>
+              Video + Images
+            </span>
+            {contentType === 'both' && (
+              <span className="ml-auto sm:ml-2 px-2 py-1 bg-green-600 text-white text-xs rounded-full animate-pulse">
+                Active
+              </span>
+            )}
+          </label>
         </div>
+        {contentType === 'both' && (
+          <p className="mt-3 text-xs sm:text-sm text-green-800 bg-white/80 border border-green-200 rounded-md px-3 py-2">
+            Playback loop: Video plays first until complete → selected Images play according to the Slider Timer → Video starts again automatically.
+          </p>
+        )}
       </div>
 
       {/* Main Content Area: Conditional Rendering based on Content Type */}
-      <div className="flex gap-4 mb-4">
-        {/* Video Section - Only show when contentType is 'video' */}
-        {contentType === 'video' && (
+      <div className="flex flex-col lg:flex-row gap-4 mb-4">
+        {/* Video Section - Show when contentType is 'video' or 'both' */}
+        {(contentType === 'video' || contentType === 'both') && (
         <div className="flex-1 bg-white rounded-lg shadow p-6">
           <label className="block text-xs font-semibold text-gray-600 uppercase mb-3">
             Upload Video (Maximum: 500MB, Recommended: 50-300MB)
@@ -1317,12 +1348,12 @@ export default function CounterDisplayPage({ adminId: propAdminId }) {
             type="file"
             accept="video/*"
             onChange={handleVideoUpload}
-            disabled={sliderImages.length > 0}
+            disabled={contentType === 'video' && sliderImages.length > 0}
             className={`w-full text-sm text-gray-500 mb-4 file:mr-4 file:py-2 file:px-4 file:rounded file:border file:border-gray-300 file:text-sm file:font-semibold file:bg-white file:text-gray-700 hover:file:bg-gray-50 ${
-              sliderImages.length > 0 ? 'opacity-50 cursor-not-allowed' : ''
+              contentType === 'video' && sliderImages.length > 0 ? 'opacity-50 cursor-not-allowed' : ''
             }`}
           />
-          {sliderImages.length > 0 && (
+          {contentType === 'video' && sliderImages.length > 0 && (
             <div className="mb-2 text-xs text-amber-600 font-medium bg-amber-50 p-2 rounded border border-amber-200">
               ⚠️ Remove images to upload video
             </div>
@@ -1356,7 +1387,7 @@ export default function CounterDisplayPage({ adminId: propAdminId }) {
                 </svg>
                 <p className="text-lg font-medium">Video Preview</p>
                 <p className="text-sm">Upload a video to see preview</p>
-                {sliderImages.length > 0 && (
+                {contentType === 'video' && sliderImages.length > 0 && (
                   <p className="text-xs text-amber-500 mt-2">Video disabled (images selected)</p>
                 )}
               </div>
@@ -1366,8 +1397,8 @@ export default function CounterDisplayPage({ adminId: propAdminId }) {
         )}
 
 
-        {/* Image Section - Only show when contentType is 'images' */}
-        {contentType === 'images' && (
+        {/* Image Section - Show when contentType is 'images' or 'both' */}
+        {(contentType === 'images' || contentType === 'both') && (
         <div className="flex-1 bg-white rounded-lg shadow p-4 md:p-6">
           <h2 className="text-base md:text-lg font-bold text-green-700 mb-4 flex items-center gap-2">
             <svg className="w-4 h-4 md:w-5 md:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">

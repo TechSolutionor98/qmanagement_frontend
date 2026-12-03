@@ -54,6 +54,8 @@ function TicketInfoContent() {
   const [videoUrl, setVideoUrl] = useState('');
   const [sliderImages, setSliderImages] = useState([]);
   const [sliderTimer, setSliderTimer] = useState(5);
+  const [activeMediaPhase, setActiveMediaPhase] = useState('video');
+  const videoRef = useRef(null);
   const [tickerContent, setTickerContent] = useState('Welcome to Dubai Economic Department Services');
   const [themeColors, setThemeColors] = useState(DEFAULT_THEME_COLORS);
   const [currentAdminId, setCurrentAdminId] = useState(null);
@@ -376,9 +378,16 @@ function TicketInfoContent() {
         console.log('📦 Display config response:', { config, imagesCount: images?.length });
 
         if (config) {
+          const nextContentType = config.content_type || 'video';
           setLeftLogoUrl(config.left_logo_url || '');
           setRightLogoUrl(config.right_logo_url || '');
-          setContentType(config.content_type || 'video');
+          setContentType(prev => {
+            if (prev !== nextContentType) {
+              setCurrentSlide(0);
+              setActiveMediaPhase(nextContentType === 'images' ? 'images' : 'video');
+            }
+            return nextContentType;
+          });
           setVideoUrl(config.video_url || '');
           setSliderTimer(config.slider_timer || 5);
           setTickerContent(config.ticker_content || 'Welcome to Dubai Economic Department Services');
@@ -397,12 +406,18 @@ function TicketInfoContent() {
           });
         }
 
-        // Load selected images for slider
+        // Load selected images for slider (preserve reference if unchanged so timers aren't reset every 5s)
         if (images && images.length > 0) {
           const selectedImages = images.filter(img => img.is_selected === 1);
           const imageUrls = selectedImages.map(img => `${process.env.NEXT_PUBLIC_API_URL_WS}${img.image_url}`);
-          setSliderImages(imageUrls);
+          setSliderImages(prev => (
+            prev.length === imageUrls.length && prev.every((url, idx) => url === imageUrls[idx])
+              ? prev
+              : imageUrls
+          ));
           console.log('✅ Slider images loaded:', selectedImages.length, imageUrls);
+        } else {
+          setSliderImages(prev => (prev.length === 0 ? prev : []));
         }
       } else {
         console.error('❌ Display config fetch failed:', response.data);
@@ -413,7 +428,26 @@ function TicketInfoContent() {
     }
   };
 
-  // Auto-slide functionality for images
+  // Keep activeMediaPhase valid when contentType is 'both'
+  useEffect(() => {
+    if (contentType !== 'both') return;
+    if (activeMediaPhase === 'video' && !videoUrl && sliderImages.length > 0) {
+      setCurrentSlide(0);
+      setActiveMediaPhase('images');
+    } else if (activeMediaPhase === 'images' && sliderImages.length === 0 && videoUrl) {
+      setActiveMediaPhase('video');
+    }
+  }, [contentType, activeMediaPhase, videoUrl, sliderImages.length]);
+
+  // Ensure video plays from start whenever switching back to video phase
+  useEffect(() => {
+    if ((contentType === 'video' || (contentType === 'both' && activeMediaPhase === 'video')) && videoUrl && videoRef.current) {
+      videoRef.current.currentTime = 0;
+      videoRef.current.play().catch(() => {});
+    }
+  }, [contentType, activeMediaPhase, videoUrl]);
+
+  // Auto-slide functionality for images (standalone 'images' or 'images' phase of 'both')
   useEffect(() => {
     if (contentType === 'images' && sliderImages.length > 0) {
       const slideInterval = setInterval(() => {
@@ -421,7 +455,23 @@ function TicketInfoContent() {
       }, sliderTimer * 1000);
       return () => clearInterval(slideInterval);
     }
-  }, [contentType, sliderImages, sliderTimer]);
+
+    if (contentType === 'both' && activeMediaPhase === 'images' && sliderImages.length > 0) {
+      const slideTimeout = setTimeout(() => {
+        if (currentSlide >= sliderImages.length - 1) {
+          if (videoUrl) {
+            setActiveMediaPhase('video');
+            setCurrentSlide(0);
+          } else {
+            setCurrentSlide(0);
+          }
+        } else {
+          setCurrentSlide((prev) => prev + 1);
+        }
+      }, sliderTimer * 1000);
+      return () => clearTimeout(slideTimeout);
+    }
+  }, [contentType, activeMediaPhase, currentSlide, sliderImages, sliderTimer, videoUrl]);
 
   // Fetch called tickets on mount and set up polling
   useEffect(() => {
@@ -1597,16 +1647,30 @@ function TicketInfoContent() {
             className="relative w-full h-[calc(100%-15vh)] rounded-lg overflow-hidden mb-0"
             style={{ backgroundColor: themeColors.screenBg || '#ffffff' }}
           >
-            {contentType === 'video' && videoUrl ? (
+            {((contentType === 'video' || (contentType === 'both' && activeMediaPhase === 'video')) && videoUrl) ? (
               // Video Display
               <video
+                ref={videoRef}
                 src={`${apiUrlWs}${videoUrl}`}
                 className="w-full h-full object-contain"
                 autoPlay
-                loop
+                playsInline
+                loop={contentType === 'video' || sliderImages.length === 0}
                 muted
+                onEnded={() => {
+                  if (contentType === 'both' && sliderImages.length > 0) {
+                    setCurrentSlide(0);
+                    setActiveMediaPhase('images');
+                  }
+                }}
+                onError={() => {
+                  if (contentType === 'both' && sliderImages.length > 0) {
+                    setCurrentSlide(0);
+                    setActiveMediaPhase('images');
+                  }
+                }}
               />
-            ) : contentType === 'images' && sliderImages.length > 0 ? (
+            ) : ((contentType === 'images' || (contentType === 'both' && activeMediaPhase === 'images')) && sliderImages.length > 0) ? (
               // Image Slider Display
               <>
                 {sliderImages.map((slide, index) => (
